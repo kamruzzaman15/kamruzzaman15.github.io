@@ -51,7 +51,7 @@
 
   // Publications search
   const pubSearch = document.getElementById("pubSearch");
-  const pubs = Array.from(document.querySelectorAll("#pubList .pub"));
+  const pubs = Array.from(document.querySelectorAll("#panel-publications .pub"));
 
   pubSearch?.addEventListener("input", (e) => {
     const q = (e.target.value || "").toLowerCase().trim();
