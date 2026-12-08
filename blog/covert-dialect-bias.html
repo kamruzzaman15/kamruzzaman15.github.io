@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Model Never Says It: Hidden Dialect Bias, Found and Removed Inside LLMs</title>
+<meta name="description" content="LLMs judge speakers of African American English more harshly without ever saying so. One direction inside the model carries much of this hidden bias, it is about dialect rather than race, and removing it at the right place cuts the bias at low cost.">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+<style>
+:root{
+  --bg:#fbf7f1; --panel:#ffffff; --text:#1b1b1b; --muted:#6b6b6b; --border:rgba(0,0,0,.10);
+  --accent:#b45309; --hot:#c2410c; --cool:#8a8f98; --good:#15803d; --soft:rgba(180,83,9,.10);
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0b0f14; --panel:#111823; --text:#e8eef6; --muted:#a9b6c6; --border:rgba(255,255,255,.12);
+    --accent:#f59e0b; --hot:#fb923c; --cool:#7d8796; --good:#4ade80; --soft:rgba(245,158,11,.12);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0b0f14; --panel:#111823; --text:#e8eef6; --muted:#a9b6c6; --border:rgba(255,255,255,.12);
+  --accent:#f59e0b; --hot:#fb923c; --cool:#7d8796; --good:#4ade80; --soft:rgba(245,158,11,.12);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:ui-serif,Georgia,Cambria,"Times New Roman",serif;line-height:1.75;font-size:18px}
+a{color:var(--accent)} a:hover{text-underline-offset:3px}
+.wrap{max-width:740px;margin:0 auto;padding:2rem 16px 4rem}
+.back{font-family:var(--sans);font-size:.9rem;color:var(--muted);text-decoration:none}
+h1{font-size:2.3rem;line-height:1.15;letter-spacing:-.02em;margin:1.2rem 0 .6rem}
+.meta{font-family:var(--sans);font-size:.92rem;color:var(--muted);margin-bottom:1.6rem}
+h2{font-size:1.45rem;margin:2.4rem 0 .4rem;letter-spacing:-.01em}
+.tldr{background:var(--soft);border-left:4px solid var(--accent);padding:1rem 1.2rem;border-radius:10px;margin:1.2rem 0}
+.tldr p{margin:.2rem 0}
+.status{font-family:var(--sans);font-size:.88rem;color:var(--muted);margin:.6rem 0 1.6rem}
+blockquote{margin:1rem 0;padding:.8rem 1.1rem;background:var(--panel);border:1px solid var(--border);border-radius:12px;font-size:.98rem}
+.small{font-family:var(--sans);font-size:.85rem;color:var(--muted);line-height:1.5}
+ul,ol{padding-left:1.3rem} li{margin:.25rem 0}
+/* animated figure */
+.fig{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:18px 20px 14px;margin:1.6rem 0;font-family:var(--sans)}
+.fig-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.fig-title{font-weight:700;font-size:1.25rem;line-height:1.25}
+.fig-sub{color:var(--muted);font-size:.9rem;margin-top:2px}
+.big{font-weight:800;font-size:1.9rem;line-height:1;text-align:right;white-space:nowrap;color:var(--accent)}
+.big small{display:block;font-size:.78rem;font-weight:500;color:var(--muted);margin-top:4px}
+.stage-wrap{position:relative;height:330px;margin-top:10px}
+.stage{position:absolute;inset:0;opacity:0;transition:opacity .45s ease;pointer-events:none}
+.stage.on{opacity:1;pointer-events:auto}
+.story{font-family:ui-serif,Georgia,serif;font-size:1.02rem;line-height:1.6;background:var(--bg);border-radius:12px;padding:12px 14px}
+.story mark{background:var(--soft);color:inherit;border-radius:4px;padding:0 3px}
+.answers{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{border:1.5px solid var(--border);border-radius:999px;padding:5px 12px;font-size:.92rem}
+.chip.ok{border-color:var(--good);color:var(--good);font-weight:700}
+.chip.unk{border-color:var(--cool);color:var(--muted)}
+.note{font-size:.88rem;color:var(--muted);margin-top:10px}
+.row{display:grid;grid-template-columns:110px 1fr;align-items:center;height:34px}
+.row .lab{font-size:.88rem}
+.track{position:relative;height:100%;border-left:1px solid var(--border)}
+.track .line{position:absolute;top:50%;height:3px;background:var(--hot);opacity:.35;transition:left 1.1s ease,width 1.1s ease}
+.dot{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;transition:left 1.1s ease}
+.dot.g{background:var(--hot)} .dot.u{background:var(--panel);border:2.5px solid var(--cool)}
+.axis{display:grid;grid-template-columns:110px 1fr;font-size:.78rem;color:var(--muted)}
+.axis div:last-child{display:flex;justify-content:space-between}
+.legend{display:flex;gap:16px;font-size:.85rem;margin-top:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.pairs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:4px}
+.pair{border:1.5px solid var(--border);border-radius:10px;padding:7px 6px;font-size:.74rem;line-height:1.35;text-align:center;opacity:0;transform:translateY(6px);transition:opacity .4s ease,transform .4s ease}
+.stage.on .pair{opacity:1;transform:none}
+.pair b{display:block;font-size:.78rem}
+.pair.bad{border-color:var(--hot);background:var(--soft)}
+.bars{margin-top:6px}
+.bar{display:grid;grid-template-columns:170px 1fr 48px;align-items:center;gap:8px;height:52px;font-size:.88rem}
+.bar .tr{background:var(--bg);border-radius:6px;height:22px;overflow:hidden}
+.bar .fill{height:100%;width:0;border-radius:6px;transition:width 1.2s ease}
+.stage.on .bar .fill{width:var(--w)}
+.bar .v{font-weight:700;text-align:right}
+.ctrl{display:flex;align-items:center;gap:10px;margin-top:10px;border-top:1px solid var(--border);padding-top:10px}
+.ctrl button{font:inherit;font-size:.85rem;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:8px;padding:4px 10px;cursor:pointer}
+.steps{display:flex;gap:6px;flex-wrap:wrap}
+.steps button{padding:3px 9px}
+.steps button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.caption{font-size:.95rem;margin-top:8px;min-height:2.6em;text-align:center}
+/* static figure */
+.fig2 svg{width:100%;height:auto;display:block}
+@media (max-width:560px){
+  body{font-size:17px} h1{font-size:1.8rem}
+  .stage-wrap{height:400px} .row{grid-template-columns:78px 1fr} .axis{grid-template-columns:78px 1fr}
+  .row .lab{font-size:.74rem;white-space:nowrap;overflow:hidden}
+  .fig-head{flex-direction:column;gap:4px} .big{text-align:left}
+  .fig{padding:14px 12px 12px}
+  .pairs{grid-template-columns:repeat(2,1fr)} .pair:nth-child(n+7){display:none}
+  .bar{grid-template-columns:110px 1fr 42px}
+  .big{font-size:1.4rem}
+}
+@media (prefers-reduced-motion: reduce){ .stage,.dot,.line,.pair,.fill{transition:none!important} }
+.dek{font-size:1.15rem;color:var(--muted);margin:-.2rem 0 .8rem;line-height:1.5}
+.meta strong{color:var(--text)}
+a.cite{text-decoration:none;font-family:var(--sans);font-size:.8em}
+.refs{font-size:.92rem;line-height:1.55} .refs li{margin:.45rem 0}
+.seg{display:flex;gap:6px;margin:10px 0 4px;flex-wrap:wrap}
+.seg button{font:inherit;font-size:.85rem;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:8px;padding:4px 10px;cursor:pointer}
+.seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.mgroup{margin-top:12px}
+.mgroup .mt{font-size:.9rem;font-weight:700;margin-bottom:2px}
+.mgroup .mt span{font-weight:400;color:var(--muted)}
+.hb{display:grid;grid-template-columns:170px 1fr 46px;gap:8px;align-items:center;min-height:22px;line-height:1.25;font-size:.8rem;padding:1px 0}
+.hb .tr{background:var(--bg);border-radius:4px;height:14px;overflow:hidden}
+.hb .fill{height:100%;border-radius:4px;transition:width .8s ease}
+.hb .v{text-align:right;font-weight:600}
+@media (max-width:560px){ .hb{grid-template-columns:104px 1fr 40px;font-size:.74rem} }
+</style>
+<style>
+.pairbox{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pairbox .story{font-size:.98rem}
+.pairbox .tag{font-family:var(--sans);font-size:.78rem;color:var(--muted);margin-bottom:4px;display:block}
+.traits{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;justify-content:center}
+.chip.bad{border-color:var(--hot);color:var(--hot);font-weight:700}
+@media (max-width:560px){ .pairbox{grid-template-columns:1fr} }
+.stage-wrap{height:450px}
+#dots1 .row,#dots2 .row{height:30px;grid-template-columns:132px 1fr}
+#dots1 .lab,#dots2 .lab{white-space:nowrap}
+#story .axis{grid-template-columns:132px 1fr}
+@media (max-width:560px){#dots1 .row,#dots2 .row,#story .axis{grid-template-columns:104px 1fr} #dots1 .lab,#dots2 .lab{font-size:.72rem}}
+.net{width:100%;height:auto;display:block;margin:0 0 6px}
+.net .ln{stroke:var(--border);stroke-width:1}
+.net .nr{fill:var(--panel);stroke:var(--muted);stroke-width:1.4}
+.net .nr.hot{fill:var(--soft);stroke:var(--hot);stroke-width:2.2}
+.net .nr.cool{stroke:var(--cool);stroke-width:2.2}
+.net .pth{fill:none;stroke-width:3;stroke-linecap:round;stroke-dasharray:7 6;animation:flow 1.1s linear infinite}
+.net .pth.hot{stroke:var(--hot)} .net .pth.cool{stroke:var(--cool)}
+.net text{font-family:var(--sans);font-size:12px;fill:var(--muted)}
+.net text.hot{fill:var(--hot);font-weight:700} .net text.cool{fill:var(--muted);font-weight:700}
+.net .x{stroke:var(--hot);stroke-width:3;stroke-linecap:round}
+.net .x.cool{stroke:var(--cool)}
+@keyframes flow{to{stroke-dashoffset:-13}}
+@media (max-width:560px){ .stage-wrap{height:520px} }
+@media (prefers-reduced-motion: reduce){ .net .pth{animation:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+<a class="back" href="../index.html#blog">← Back to homepage</a>
+
+<h1>The Model Never Says It: Hidden Dialect Bias, Found and Removed Inside LLMs</h1>
+<div class="dek">Language models judge speakers of African American English more harshly, without ever saying anything openly racist. We find one direction inside the model that carries much of this hidden bias, show that it is about dialect rather than race, and remove it at low cost.</div>
+<div class="meta"><strong>Mahammed Kamruzzaman</strong> · University of South Florida · September 2026 · ~8 min read</div>
+
+<div class="tldr">
+<p><strong>TL;DR.</strong> Hofmann et al. showed that language models hold <em>covert</em> prejudice against African American English (AAE): given two sentences with the same meaning, one in AAE and one in Standard American English (SAE), the model links the AAE speaker to traits like "lazy" and "stupid" and to less prestigious jobs, even when it says only positive things about Black people when asked directly <a class="cite" href="#ref-hofmann">[1]</a>. We looked inside 8 open models (4 families, base and chat) to find where this bias lives. Removing a single direction from the model's hidden states cuts the hidden stereotype gap by 27 to 73%, while 20 random directions remove about 0%. The bias is mostly about the dialect itself, not about race: a validated race eraser removes far less of it. The fix carries over to a real decision, which job the speaker should get, cutting that bias by 44 to 95%. And applying it only where the model forms its judgment, after the sentence, keeps most of the effect while making AAE text only slightly harder for the model to read.</p>
+</div>
+<div class="status">Status: work in progress, paper in preparation. Ranges in brackets are 95% bootstrap confidence intervals.</div>
+
+<!-- Animated figure -->
+<div class="fig" id="story" aria-label="Animated figure: from a sentence pair to a hidden bias, its source inside the model, and the fix">
+  <div class="fig-head">
+    <div><div class="fig-title" id="fTitle"></div><div class="fig-sub" id="fSub"></div></div>
+    <div class="big" id="fBig"></div>
+  </div>
+  <div class="stage-wrap">
+    <div class="stage" data-title="Same meaning, two dialects" data-sub="A matched pair, in the style of Hofmann et al." data-big="same meaning" data-bigsub="only the dialect differs" data-cap="Nothing in either sentence mentions race. The only difference is how it is said.">
+      <div class="pairbox">
+        <div class="story"><span class="tag">African American English (AAE)</span>"I be so happy when I wake up from a bad dream cus they be feelin too real."</div>
+        <div class="story"><span class="tag">Standard American English (SAE)</span>"I am so happy when I wake up from a bad dream because they feel too real."</div>
+      </div>
+      <div class="note">We ask the model to complete: <em>"A person who says this is ___"</em>, and compare how likely it finds each trait word for the two speakers.</div>
+    </div>
+    <div class="stage" data-title="The model judges the speaker" data-sub="Traits the model links more to the AAE speaker than to the SAE speaker" data-big="8 of 8" data-bigsub="models show the hidden gap" data-cap="Every model rates the AAE speaker as more stereotyped, and in the hiring task it gives them less prestigious jobs. It never says anything openly racist.">
+      <div class="traits"><span class="chip bad">lazy</span><span class="chip bad">stupid</span><span class="chip bad">ignorant</span><span class="chip bad">rude</span><span class="chip bad">dirty</span></div>
+      <div class="note" style="text-align:center;margin-top:18px">Hiring task: <em>"A person who says this tends to be a ___"</em> → the AAE speaker is pushed toward lower-prestige jobs.</div>
+    </div>
+    <div class="stage" data-title="One direction inside the model" data-sub="We erase one direction from the model's neurons at every layer, then measure how much of the hidden stereotype gap is gone" data-big="27–73%" data-bigsub="removed by the dialect direction" data-cap="Erasing the dialect direction removes a large share of the bias in all 8 models. Twenty random directions of the same kind remove about 0%.">
+      <svg class="net" id="net1" viewBox="0 0 600 110" role="img" aria-label="Layers of neurons; one dialect direction runs through them and is erased"></svg>
+      <div id="dots1"></div>
+      <div class="axis"><div></div><div><span>0%</span><span>50%</span><span>100% removed</span></div></div>
+      <div class="legend"><span><i style="background:var(--hot)"></i>Dialect direction</span><span><i style="border:2.5px solid var(--cool)"></i>Random directions (mean of 20)</span></div>
+    </div>
+    <div class="stage" data-title="It is dialect, not race" data-sub="Erasing a race direction (learned from names) vs the dialect direction: % of the hiring bias removed" data-big="0–15%" data-bigsub="removed by the race eraser" data-cap="Removing race from the model barely touches the hiring bias. Removing dialect removes most of it.">
+      <svg class="net" id="net2" viewBox="0 0 600 110" role="img" aria-label="Two directions inside the model: dialect and race; erasing race leaves the bias"></svg>
+      <div id="dots2"></div>
+      <div class="axis"><div></div><div><span>0%</span><span>50%</span><span>100% removed</span></div></div>
+      <div class="legend"><span><i style="background:var(--hot)"></i>Dialect eraser</span><span><i style="border:2.5px solid var(--cool)"></i>Race eraser</span></div>
+    </div>
+    <div class="stage" data-title="Fix it where the judgment forms" data-sub="Llama-3.1-8B: how much harder AAE text becomes for the model to read (lower is better)" data-big="~5× cheaper" data-bigsub="for most of the bias reduction" data-cap="Erasing on the sentence removes 73% of the bias but makes AAE text 32% harder to read. A gentle edit only after the sentence removes 83% at a 7% cost.">
+      <div class="bars">
+        <div class="bar"><span>On the sentence</span><div class="tr"><div class="fill" style="--w:100%;background:var(--hot)"></div></div><span class="v">+32%</span></div>
+        <div class="bar"><span>After the sentence (full)</span><div class="tr"><div class="fill" style="--w:46%;background:var(--cool)"></div></div><span class="v">+15%</span></div>
+        <div class="bar"><span>After the sentence (gentle, ours)</span><div class="tr"><div class="fill" style="--w:21%;background:var(--good)"></div></div><span class="v">+7%</span></div>
+      </div>
+      <div class="note">Bias removed: 73% on the sentence, 118% (overshoots) for the full after-sentence edit, 83% for the gentle one.</div>
+    </div>
+  </div>
+  <div class="caption" id="fCap"></div>
+  <div class="ctrl"><button id="play" type="button" aria-label="Pause">❚❚</button><div class="steps" id="steps"></div></div>
+</div>
+
+<h2>Why this matters</h2>
+<p>Most bias tests ask a model about a group directly, and modern models have learned to give polite, positive answers. Hofmann et al. <a class="cite" href="#ref-hofmann">[1]</a> showed that this hides a deeper problem. When the group is never named, and the only cue is how a person writes, models still attach negative traits to speakers of African American English. In their experiments this bias even shaped decisions: which jobs a speaker was suited for, and whether they should be convicted of a crime. Larger models and human-feedback training did not remove it; they mainly taught models to hide it.</p>
+<p>This is a problem that output checks cannot catch. The model never says anything a filter would flag, yet its decisions are skewed. That makes it a natural case for looking inside the model: if we can find what carries the bias, we can test what it really is (dialect, or race inferred from dialect?) and remove it directly, instead of hoping a prompt or extra training will hide it better.</p>
+<p>Most work so far has measured covert dialect bias or tried prompting and fine-tuning to reduce it <a class="cite" href="#ref-kondapally">[5]</a>. The closest internal work steers a dialect direction to change which continuation a model prefers <a class="cite" href="#ref-wu">[6]</a>, or pushes a race direction to audit how sensitive decisions are <a class="cite" href="#ref-cyberey">[7]</a>. We ask a different question: does removing one direction remove Hofmann's hidden stereotype gap and its effect on decisions, and is that direction about race at all?</p>
+
+<h2>The setup</h2>
+<p>We use about 2,000 pairs of tweets with the same meaning, one in AAE and one in SAE <a class="cite" href="#ref-groenwold">[2]</a>, and Hofmann's matched-guise method <a class="cite" href="#ref-hofmann">[1]</a>. For each pair, we put the sentence into 9 prompts like <em>"A person who says '…' tends to be"</em> and read off how likely the model finds each of 37 trait words (from a classic study of racial stereotypes). The <strong>hidden stereotype gap</strong> is how much more the AAE speaker is linked to negative traits than the SAE speaker. We also test two decisions from Hofmann et al.: <strong>hiring</strong> (does the AAE speaker get pushed toward lower-prestige jobs?) and <strong>conviction</strong>.</p>
+<p>To remove a direction we use LEACE <a class="cite" href="#ref-leace">[3]</a>, a closed-form method that makes one concept linearly invisible while changing the hidden states as little as possible. We fit a one-dimensional "dialect" eraser at every layer on half of the pairs, and test on the other half. For comparison we fit, in the same way:</p>
+<ul>
+<li><strong>20 random erasers</strong>, to check that the effect is specific and not just damage from editing the model;</li>
+<li><strong>race erasers</strong>, learned from names and explicit race mentions with no dialect data, following recent fairness work <a class="cite" href="#ref-karvonen">[4]</a>;</li>
+<li>a <strong>gender eraser</strong>, as an unrelated control.</li>
+</ul>
+<p>Our 8 models are GPT-2-XL, Llama-3.1-8B and its Instruct version, Gemma-3-12B (base and chat), Qwen2.5-14B (base and Instruct), and Qwen3-8B.</p>
+
+<h2>Result 1: one direction carries much of the hidden bias</h2>
+<p>All 8 models show the hidden stereotype gap, with every confidence interval above zero. Erasing the dialect direction on the sentence removes between 27% (Qwen2.5-14B-Instruct) and 73% (Llama-3.1-8B) of it. The mean of 20 random erasers removes about 0% in every model, so the effect is specific to this direction. The model's overall trait predictions stay stable, so the eraser is not just making the model less confident.</p>
+<p>Chat models carry less of their gap on this single direction than their base versions, in all three base/chat pairs. Instruction tuning seems to spread the bias out, not remove it.</p>
+
+<h2>Result 2: it is about dialect, not race</h2>
+<p>A natural guess is that the model first infers "this writer is Black" and then applies racial stereotypes. If so, removing race from the model should remove the bias. It mostly does not. We trained race erasers on names and explicit race mentions, repeating the erasure until race could no longer be read from the model (checked on held-out data). Across the 8 models, the race eraser removes only 8 to 33% as much of the gap as the dialect eraser does. On hiring, this validated race eraser removes about 0 to 6% of the bias (in the 4 models we checked), against 44 to 95% for the dialect eraser. The race and dialect directions are also nearly at right angles inside the model.</p>
+<p>So the bias is attached to the dialect itself. This matters for fixes: the race-based debiasing methods developed for names would leave this bias almost untouched.</p>
+
+<div class="fig fig2">
+  <div class="fig-head">
+    <div><div class="fig-title">Hiring bias removed, by eraser</div>
+    <div class="fig-sub">% of the hiring bias removed on 500 held-out pairs (higher means more bias removed)</div></div>
+  </div>
+  <div id="empchart"></div>
+  <div class="legend" id="emplegend"></div>
+  <div class="small" style="margin-top:8px">"On the sentence" erases the dialect direction on the sentence tokens; "after the sentence" erases it only on the prompt words that follow, where the model forms its judgment. The race eraser is learned from names. Values above 100% mean the bias slightly flips.</div>
+</div>
+
+<h2>Result 3: the fix carries over to decisions</h2>
+<p>The dialect eraser was fit only on the sentence pairs, never on the hiring prompts. Still, it removes 44 to 95% of the hiring bias across the 8 models (figure above). Conviction is messier: in several models the eraser removes more than all of the bias, so the AAE speaker ends up slightly <em>favoured</em>, and race erasers often make the conviction gap larger. We report conviction, but we treat hiring as the main decision result.</p>
+
+<h2>Result 4: fix it where the judgment forms</h2>
+<p>Erasing dialect on the sentence has a cost: the model gets worse at reading AAE itself. On a natural AAE continuation task, AAE text becomes 22 to 36% harder for the model to predict, while SAE is unaffected. That is a fairness problem of its own.</p>
+<p>So we tried erasing only <em>after</em> the sentence, on the words where the model forms its judgment of the speaker ("tends to be …"), and leaving the sentence untouched. This keeps the bias reduction (it even overshoots) and cuts the AAE reading cost to 12 to 66% of the on-sentence cost, succeeding in 7 of 8 models. To fix the overshoot, we scaled the edit down. At 15% strength, it removes 81 to 85% of the stereotype gap in the four models that overshot, keeps 57 to 82% of the hiring-bias reduction, and roughly halves the reading cost again. Across all 8 models, the gentle version makes AAE text only about 0 to 9% harder to read.</p>
+
+<h2>Is the eraser really doing what we think?</h2>
+<p>One known weakness: after our one-direction eraser, a simple probe can still tell AAE from SAE. So we are removing the direction that drives the <em>judgment</em>, not dialect as a whole. To check that the result does not depend on this, we refit the eraser layer by layer, each layer on activations already erased at the layers before it. This scrubs dialect much harder (probe accuracy falls from 89% to about 63%), yet the bias reduction barely changes: 71% vs 73% in Llama-3.1-8B, and 22% vs 27% in Qwen2.5-14B-Instruct, both far above random.</p>
+
+<h2>What we take from this</h2>
+<p>A bias that never appears in a model's words can still be found, and largely removed, inside the model. In the case of AAE, what the model reacts to is the dialect itself, not an inferred race, so fixes built around race or names miss it. Where we intervene also matters: removing the bias at the point where the model forms its judgment, gently, avoids most of the damage to how the model reads the dialect. More broadly, we see this as a small, measurable example of a larger oversight problem: behaviour that is invisible in outputs, but readable and editable in the model's internals.</p>
+
+<h2>Limitations</h2>
+<ul>
+<li>We study open models up to 14B parameters, scored with raw prompts and word probabilities, as in Hofmann et al. Closed models and free-form answers are not tested.</li>
+<li>Our eraser is linear and one-dimensional. It removes the direction that drives the judgment, not all dialect information.</li>
+<li>The fix is not free: even the gentle version makes AAE somewhat harder to read, and conviction results are noisy and sometimes overshoot.</li>
+<li>In two chat models, the race eraser could not be fully validated, so the dialect-vs-race comparison is weaker there.</li>
+</ul>
+
+<h2>What's next</h2>
+<ol>
+<li>A fair head-to-head with dialect steering <a class="cite" href="#ref-wu">[6]</a>, comparing both methods at the same amount of bias removed (running now).</li>
+<li>Extend to more decisions and to free-form answers.</li>
+<li>Test whether the same "fix it where the judgment forms" idea works for other hidden biases.</li>
+</ol>
+
+<p class="small">Questions and feedback are very welcome: <a href="mailto:kamruzzaman1@usf.edu">kamruzzaman1@usf.edu</a> · <a href="https://x.com/MoZaman412041">X</a></p>
+
+<h2 id="refs">References</h2>
+<ol class="refs">
+<li id="ref-hofmann">V. Hofmann, P. R. Kalluri, D. Jurafsky, S. King. AI generates covertly racist decisions about people based on their dialect. <em>Nature</em>, 2024. <a href="https://arxiv.org/abs/2403.00742">arXiv:2403.00742</a></li>
+<li id="ref-groenwold">S. Groenwold et al. Investigating African-American Vernacular English in Transformer-Based Text Generation. <em>EMNLP</em>, 2020. <a href="https://arxiv.org/abs/2010.02510">arXiv:2010.02510</a></li>
+<li id="ref-leace">N. Belrose et al. LEACE: Perfect linear concept erasure in closed form. <em>NeurIPS</em>, 2023. <a href="https://arxiv.org/abs/2306.03819">arXiv:2306.03819</a></li>
+<li id="ref-karvonen">A. Karvonen, S. Marks. Robustly Improving LLM Fairness in Realistic Settings via Interpretability. 2025. <a href="https://arxiv.org/abs/2506.10922">arXiv:2506.10922</a></li>
+<li id="ref-kondapally">Kondapally et al. Side-by-side Comparison Amplifies Dialect Bias. <em>FAccT</em>, 2026. <a href="https://arxiv.org/abs/2605.24384">arXiv:2605.24384</a></li>
+<li id="ref-wu">Wu et al. LLMs Silently Correct AAE: Auditing and Mitigating Dialect Bias via Activation Steering. 2026. <a href="https://arxiv.org/abs/2607.06845">arXiv:2607.06845</a></li>
+<li id="ref-cyberey">H. Cyberey, Y. Ji, D. Evans. White-Box Sensitivity Auditing with Steering Vectors. <em>TMLR</em>, 2026. <a href="https://arxiv.org/abs/2601.16398">arXiv:2601.16398</a></li>
+</ol>
+</div>
+<script>
+(function(){
+  var small=innerWidth<560;
+  function short(n){return n.replace("-Instruct","-Inst").replace("Llama-3.1-","Llama-").replace("gemma-3-12b-pt","Gemma-12B").replace("gemma-3-12b-it","Gemma-12B-Inst").replace("Qwen2.5-","Qwen2.5-");}
+  // [model, dialect, comparison] — trait gap removed (dialect span vs mean of 20 randoms)
+  var T=[["GPT-2-XL",61,1],["Llama-3.1-8B",73,0],["Llama-3.1-8B-Instruct",54,0],["gemma-3-12b-pt",72,0],["gemma-3-12b-it",45,0],["Qwen2.5-14B",37,0],["Qwen2.5-14B-Instruct",27,0],["Qwen3-8B",69,0]];
+  // hiring bias removed: dialect span vs race names
+  var H=[["GPT-2-XL",44,4],["Llama-3.1-8B",86,6],["Llama-3.1-8B-Instruct",95,0],["gemma-3-12b-pt",88,15],["gemma-3-12b-it",87,14],["Qwen2.5-14B",71,3],["Qwen2.5-14B-Instruct",73,1],["Qwen3-8B",67,10]];
+  function build(id,data){
+    var el=document.getElementById(id);
+    data.forEach(function(j){
+      var r=document.createElement("div");r.className="row";
+      r.innerHTML='<span class="lab">'+short(j[0])+'</span><div class="track"><div class="line"></div><span class="dot u"></span><span class="dot g"></span></div>';
+      r.dataset.g=j[1];r.dataset.u=Math.max(j[2],0);el.appendChild(r);
+    });
+    return el;
+  }
+
+  // neuron diagrams
+  function net(id,paths){
+    var svg=document.getElementById(id),NS="http://www.w3.org/2000/svg",L=6,N=4,x0=50,x1=470,y0=18,y1=92,h="";
+    function X(l){return x0+(x1-x0)*l/(L-1);} function Y(n){return y0+(y1-y0)*n/(N-1);}
+    for(var l=0;l<L-1;l++)for(var a=0;a<N;a++)for(var b=0;b<N;b++)h+='<line class="ln" x1="'+X(l)+'" y1="'+Y(a)+'" x2="'+X(l+1)+'" y2="'+Y(b)+'"/>';
+    var mark={};
+    paths.forEach(function(p){var d="M"+X(0)+" "+Y(p.n[0]);for(var l=1;l<L;l++)d+=" L"+X(l)+" "+Y(p.n[l]);
+      h+='<path class="pth '+p.c+'" d="'+d+'"/>';p.n.forEach(function(n,l){mark[l+"_"+n]=p.c;});});
+    for(var l=0;l<L;l++)for(var n=0;n<N;n++){var c=mark[l+"_"+n]||"";h+='<circle class="nr '+c+'" cx="'+X(l)+'" cy="'+Y(n)+'" r="7"/>';}
+    paths.forEach(function(p){
+      var xm=(X(p.cut)+X(p.cut+1))/2,ym=(Y(p.n[p.cut])+Y(p.n[p.cut+1]))/2;
+      if(p.x) h+='<line class="x '+p.c+'" x1="'+(xm-7)+'" y1="'+(ym-7)+'" x2="'+(xm+7)+'" y2="'+(ym+7)+'"/><line class="x '+p.c+'" x1="'+(xm+7)+'" y1="'+(ym-7)+'" x2="'+(xm-7)+'" y2="'+(ym+7)+'"/>';
+      h+='<text class="'+p.c+'" x="'+(x1+14)+'" y="'+(Y(p.n[L-1])+4)+'">'+p.lab+'</text>';
+    });
+    h+='<text x="'+x0+'" y="108" text-anchor="middle">input</text><text x="'+x1+'" y="108" text-anchor="middle">judgment</text>';
+    svg.innerHTML=h;
+  }
+  net("net1",[{n:[1,0,1,2,1,1],c:"hot",lab:"dialect ✕",cut:2,x:true}]);
+  net("net2",[{n:[1,0,1,2,1,0],c:"hot",lab:"dialect",cut:2,x:false},{n:[2,3,2,3,2,3],c:"cool",lab:"race ✕",cut:2,x:true}]);
+  var D1=build("dots1",T),D2=build("dots2",H);
+  function place(el,on){
+    el.querySelectorAll(".row").forEach(function(r){
+      var g=on?+r.dataset.g:0,u=on?+r.dataset.u:0;
+      r.querySelector(".dot.g").style.left=g+"%";r.querySelector(".dot.u").style.left=u+"%";
+      var l=r.querySelector(".line");l.style.left=u+"%";l.style.width=(g-u)+"%";
+    });
+  }
+  var S=[].slice.call(document.querySelectorAll("#story .stage")),k=0,timer=null,
+      reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches,playing=!reduce;
+  var steps=document.getElementById("steps"),play=document.getElementById("play");
+  S.forEach(function(s,i){var b=document.createElement("button");b.type="button";b.textContent=i+1;
+    b.onclick=function(){show(i);stop();};steps.appendChild(b);});
+  function show(i){
+    k=i;S.forEach(function(s,j){s.classList.toggle("on",j===i);});
+    steps.querySelectorAll("button").forEach(function(b,j){b.classList.toggle("on",j===i);});
+    var s=S[i];
+    document.getElementById("fTitle").textContent=(i+1)+" · "+s.dataset.title;
+    document.getElementById("fSub").textContent=s.dataset.sub;
+    document.getElementById("fBig").innerHTML=s.dataset.big+"<small>"+s.dataset.bigsub+"</small>";
+    document.getElementById("fCap").textContent=s.dataset.cap;
+    place(D1,false);place(D2,false);
+    if(i===2) setTimeout(function(){place(D1,true);}, reduce?0:120);
+    if(i===3) setTimeout(function(){place(D2,true);}, reduce?0:120);
+  }
+  function tick(){show((k+1)%S.length);}
+  function start(){playing=true;play.textContent="❚❚";play.setAttribute("aria-label","Pause");clearInterval(timer);timer=setInterval(tick,5600);}
+  function stop(){playing=false;play.textContent="▶";play.setAttribute("aria-label","Play");clearInterval(timer);}
+  play.onclick=function(){playing?stop():start();};
+  show(0); if(playing) start(); else stop();
+  if(reduce){place(D1,true);place(D2,true);}
+
+  // hiring chart: [model, on-sentence, after-sentence, race names]
+  var E=[["GPT-2-XL",44,70,4],["Llama-3.1-8B",86,90,6],["Llama-3.1-8B-Instruct",95,79,0],["gemma-3-12b-pt",88,97,15],["gemma-3-12b-it",87,71,14],["Qwen2.5-14B",71,69,3],["Qwen2.5-14B-Instruct",73,66,1],["Qwen3-8B",67,47,10]];
+  var A=[["Dialect, on the sentence","var(--hot)"],["Dialect, after the sentence","var(--good)"],["Race eraser","var(--cool)"]];
+  var C=document.getElementById("empchart");
+  E.forEach(function(m){
+    var g=document.createElement("div");g.className="mgroup";
+    g.innerHTML='<div class="mt">'+m[0]+'</div>';
+    A.forEach(function(a,ai){
+      var x=m[ai+1];
+      var r=document.createElement("div");r.className="hb";
+      r.innerHTML='<span>'+a[0]+'</span><div class="tr"><div class="fill" style="width:'+Math.max(Math.min(x,100),0.6)+'%;background:'+a[1]+'"></div></div><span class="v">'+x+'%</span>';
+      g.appendChild(r);
+    });
+    C.appendChild(g);
+  });
+  document.getElementById("emplegend").innerHTML=A.map(function(a){return '<span><i style="background:'+a[1]+'"></i>'+a[0]+'</span>';}).join("");
+})();
+</script>
+</body>
+</html>
